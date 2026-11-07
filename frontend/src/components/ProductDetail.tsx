@@ -158,6 +158,18 @@ export default function ProductDetail({
   // tocar la foto de otro lo elige.
   const multi = swatches || motifSelect;
   const activeGroupId = swatches ? colorId : motifId;
+  // Las miniaturas son las de los colores (o motivos) que hay en stock para el modelo elegido, más
+  // las fotos generales (sin color). Cambiar de modelo cambia las miniaturas. Sin modelo elegido,
+  // salen los de todos los modelos que tienen stock.
+  const thumbnailImages = useMemo(
+    () =>
+      product.product_images.filter((img) => {
+        if (swatches && img.color_id) return available.has(img.color_id);
+        if (motifSelect && img.motif_id) return availableMotifs.has(img.motif_id);
+        return true;
+      }),
+    [product.product_images, swatches, motifSelect, available, availableMotifs],
+  );
 
   const cart = useCart();
   // "Agregado" se refiere a la variante que estaba elegida al tocar el botón.
@@ -240,7 +252,7 @@ export default function ProductDetail({
     <div className="space-y-16 md:space-y-20">
       <div className="grid gap-8 md:grid-cols-[minmax(0,520px)_minmax(0,1fr)] md:gap-10">
         <ProductGallery
-          images={multi ? product.product_images : galleryImages}
+          images={multi ? thumbnailImages : galleryImages}
           alt={product.name}
           activeGroupId={multi ? activeGroupId : undefined}
           onImageShown={multi ? handleImageShown : undefined}
