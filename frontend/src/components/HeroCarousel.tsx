@@ -45,9 +45,12 @@ function SlidePhoto({ slide, priority }: { slide: HeroSlide; priority: boolean }
     );
   }
   const common = { alt: slide.alt, fill: true, sizes: "100vw", priority };
+  // Con el optimizador apagado Next no arma srcSet: sin él, <source> quedaría vacío, el navegador
+  // lo ignoraría y en la compu se vería la foto vertical del celular. Se usa entonces el src directo.
   const {
-    props: { srcSet: desktop },
+    props: { srcSet, src },
   } = getImageProps({ ...common, src: slide.src });
+  const desktop = srcSet ?? src;
   const { props: mobile } = getImageProps({ ...common, src: slide.mobileSrc });
   return (
     <picture>
