@@ -77,7 +77,29 @@ export type AdminProduct = {
   product_stock_links: { iphone_model_id: string; group_no: number }[];
   /** true: sus grupos se pusieron a mano (excepción); false: sigue la regla general. */
   stock_groups_custom: boolean;
+  /** Combo funda + vidrio (Stock › Combos): de qué productos sale. null = no es uno. */
+  combo_case_id: string | null;
+  combo_glass_id: string | null;
 };
+
+export type CaseGlassComboInput = {
+  /** Sin id: combo nuevo. */
+  product_id?: string;
+  name: string;
+  description: string;
+  case_product_id: string;
+  glass_product_id: string;
+  /** Hasta el iPhone 16 Pro Max. */
+  price_base: number;
+  /** Desde la línea 17. */
+  price_new: number;
+};
+
+export function saveCaseGlassCombo(
+  input: CaseGlassComboInput,
+): Promise<{ data: { id: string; created: number; variants: number; in_stock: number } }> {
+  return adminFetch("/api/combos", { method: "POST", body: JSON.stringify(input) });
+}
 
 export function getAdminProducts(): Promise<{ data: AdminProduct[] }> {
   return adminFetch("/api/products");

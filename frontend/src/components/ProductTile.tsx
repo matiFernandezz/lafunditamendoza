@@ -56,6 +56,11 @@ export default function ProductTile({
             {product.discount.label ?? "Oferta"} −{product.discount.percent}%
           </span>
         )}
+        {product.combo && cheapest.list_price && (
+          <span className="absolute left-2 top-2 rounded-full bg-ink px-2.5 py-1.5 text-[11px] font-semibold uppercase leading-none tracking-[0.08em] text-paper">
+            Combo
+          </span>
+        )}
       </div>
       <div className="flex flex-col gap-0.5 pt-3">
         <p className="font-display text-card font-semibold leading-heading tracking-tight underline-offset-[3px] group-hover:underline">

@@ -389,11 +389,26 @@ export default function StockProductPage() {
         onAddVariant={() => setAdding(true)}
         addLabel={addLabel}
         synced={synced}
-        lockedStock={bundleIds}
+        lockedStock={product.combo_case_id ? new Set(product.product_variants.map((v) => v.id)) : bundleIds}
       />
 
+      {product.combo_case_id && (
+        <section className={`${ADMIN_CARD} flex flex-col gap-2`}>
+          <h2 className={ADMIN_SECTION_TITLE}>Combo funda + vidrio</h2>
+          <p className={ADMIN_TEXT_MUTED}>
+            Su stock sale de la funda y el vidrio, y las fotos por color son las de la funda. Los precios (hasta el 16 y
+            desde el 17) se cambian en{" "}
+            <Link href="/admin/stock/combos" className="font-semibold underline">
+              Combos funda + vidrio
+            </Link>
+            . Las fotos que subas acá, sin color, van de portada.
+          </p>
+        </section>
+      )}
+
       {/* Combos (Accesorios › Combos): su stock sale de las partes que se eligen acá. */}
-      {(categories.find((c) => c.id === product.category_id)?.slug === "combos" || bundleIds.size > 0) && (
+      {!product.combo_case_id &&
+        (categories.find((c) => c.id === product.category_id)?.slug === "combos" || bundleIds.size > 0) && (
         <BundleEditor
           // Distinta de la de ProductEditor (son hermanos): React pide claves únicas.
           key={`combo-${product.id}`}
@@ -406,7 +421,7 @@ export default function StockProductPage() {
       )}
 
       {/* Stock compartido: solo tiene sentido con 2 o más modelos. */}
-      {productModels.length >= 2 && bundleIds.size === 0 && (
+      {productModels.length >= 2 && bundleIds.size === 0 && !product.combo_case_id && (
         <section className={`${ADMIN_CARD} flex flex-col gap-3`}>
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">

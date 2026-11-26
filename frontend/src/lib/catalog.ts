@@ -65,10 +65,14 @@ export type Product = {
   product_variants: Variant[];
   /** El descuento vigente de su categoría (null = ninguno). */
   discount: ActiveDiscount | null;
+  /** Combo funda + vidrio: qué incluye (null = no es uno). */
+  combo: { caseName: string; glassName: string } | null;
 };
 
 /** Un producto como viene de la base, con el descuento de su categoría sin aplicar. */
-type ProductRow = Omit<Product, "discount" | "category"> & {
+type ProductRow = Omit<Product, "discount" | "combo" | "category"> & {
+  combo_case_id: string | null;
+  combo_glass_id: string | null;
   category: (NonNullable<Product["category"]> & CategoryDiscountFields) | null;
 };
 
@@ -82,20 +86,21 @@ export function coverImage(product: Pick<Product, "product_images">): string | n
 }
 
 const PRODUCT_SELECT =
-  `id, name, description, created_at, category:categories(id, name, slug, parent_id, ${DISCOUNT_COLUMNS}), product_images(id, url, sort_order, color_id, motif_id), product_variants!inner(id, sku, color, price, stock_quantity, iphone_model_id, iphone_models(name, sort_order), color_ref:colors(id, name, slug, hex, sort_order), motif_ref:motifs(id, name, slug, sort_order))`;
+  `id, name, description, created_at, combo_case_id, combo_glass_id, category:categories(id, name, slug, parent_id, ${DISCOUNT_COLUMNS}), product_images(id, url, sort_order, color_id, motif_id), product_variants!inner(id, sku, color, price, stock_quantity, iphone_model_id, iphone_models(name, sort_order), color_ref:colors(id, name, slug, hex, sort_order), motif_ref:motifs(id, name, slug, sort_order))`;
 
 /**
  * Deja cada producto como lo ve el cliente hoy: con el descuento de su
  * categoría, `price` es el rebajado y `list_price` el original. Todo lo que
  * lee productos pasa por acá, así filtros, orden y buscador usan el mismo precio.
  */
-function toStoreProducts(rows: ProductRow[]): Product[] {
+function withDiscounts(rows: ProductRow[]): Product[] {
   const now = Date.now();
   return rows.map((row) => {
     const discount = activeDiscount(row.category, now);
     return {
       ...row,
       discount,
+      combo: null,
       product_variants: discount
         ? row.product_variants.map((v) => ({
             ...v,
@@ -104,6 +109,82 @@ function toStoreProducts(rows: ProductRow[]): Product[] {
           }))
         : row.product_variants,
     };
+  });
+}
+
+/** Lo que se lee de la funda y el vidrio de un combo. */
+type ComboPart = {
+  id: string;
+  name: string;
+  category: CategoryDiscountFields | null;
+  product_images: ProductImage[];
+  product_variants: { price: number; iphone_model_id: string | null; color_id: string | null }[];
+};
+
+/** Las fotos de la funda van después de las propias del combo. */
+const PART_PHOTO_ORDER = 1000;
+
+/**
+ * Un combo funda + vidrio muestra las fotos por color de la funda (sus fotos
+ * propias van de portada) y, tachado, lo que saldría comprar las dos cosas por
+ * separado.
+ */
+function withCombo(product: Product, caseProduct: ComboPart, glass: ComboPart, now: number): Product {
+  const hasOwn = product.product_images.length > 0;
+  const colorIds = new Set(product.product_variants.map((v) => v.color_ref?.id));
+  const casePhotos = caseProduct.product_images
+    .filter((img) => (img.color_id ? colorIds.has(img.color_id) : !hasOwn))
+    .map((img) => ({ ...img, sort_order: PART_PHOTO_ORDER + img.sort_order }));
+
+  const priceOf = (part: ComboPart, modelId: string | null, colorId?: string) => {
+    const variant = part.product_variants.find(
+      (v) => v.iphone_model_id === modelId && (colorId === undefined || v.color_id === colorId),
+    );
+    if (!variant) return null;
+    const discount = activeDiscount(part.category, now);
+    return discount ? discountedPrice(variant.price, discount.percent) : variant.price;
+  };
+
+  return {
+    ...product,
+    combo: { caseName: caseProduct.name, glassName: glass.name },
+    product_images: [...product.product_images, ...casePhotos],
+    product_variants: product.product_variants.map((v) => {
+      const casePrice = priceOf(caseProduct, v.iphone_model_id, v.color_ref?.id);
+      const glassPrice = priceOf(glass, v.iphone_model_id);
+      const separate = casePrice !== null && glassPrice !== null ? casePrice + glassPrice : 0;
+      // Solo se tacha si el combo conviene (y no está ya rebajado por su categoría).
+      return v.list_price === undefined && separate > v.price ? { ...v, list_price: separate } : v;
+    }),
+  };
+}
+
+/** Los productos como los ve el cliente: descuentos aplicados y combos completos. */
+async function toStoreProducts(rows: ProductRow[]): Promise<Product[]> {
+  const products = withDiscounts(rows);
+  const partIds = [
+    ...new Set(rows.flatMap((r) => (r.combo_case_id && r.combo_glass_id ? [r.combo_case_id, r.combo_glass_id] : []))),
+  ];
+  if (partIds.length === 0) return products;
+
+  const { data, error } = await supabase
+    .from("products")
+    .select(
+      `id, name, category:categories(${DISCOUNT_COLUMNS}), product_images(id, url, sort_order, color_id, motif_id), product_variants(price, iphone_model_id, color_id)`,
+    )
+    .in("id", partIds)
+    .eq("product_variants.active", true)
+    .order("sort_order", { referencedTable: "product_images", ascending: true })
+    .overrideTypes<ComboPart[], { merge: false }>();
+  if (error) throw new Error(`No se pudieron cargar las partes de los combos: ${error.message}`);
+
+  const parts = new Map(data.map((p) => [p.id, p]));
+  const now = Date.now();
+  return products.map((product, index) => {
+    const { combo_case_id, combo_glass_id } = rows[index];
+    const caseProduct = combo_case_id ? parts.get(combo_case_id) : undefined;
+    const glass = combo_glass_id ? parts.get(combo_glass_id) : undefined;
+    return caseProduct && glass ? withCombo(product, caseProduct, glass, now) : product;
   });
 }
 
@@ -311,7 +392,7 @@ export async function getHomeLatestProducts(): Promise<Product[]> {
     .overrideTypes<ProductRow[], { merge: false }>();
   if (error) throw new Error(`No se pudieron cargar los últimos ingresos: ${error.message}`);
   const position = new Map(ids.map((id, index) => [id, index]));
-  return toStoreProducts(data).sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+  return (await toStoreProducts(data)).sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
 }
 
 export type CategoryTile = {
@@ -373,7 +454,7 @@ export async function getProduct(id: string): Promise<Product | null> {
     .maybeSingle()
     .overrideTypes<ProductRow | null, { merge: false }>();
   if (error) throw new Error(`No se pudo cargar el producto: ${error.message}`);
-  return data ? toStoreProducts([data])[0] : null;
+  return data ? (await toStoreProducts([data]))[0] : null;
 }
 
 /** Cantidad de productos activos con al menos una variante activa y con stock, por categoría. */
@@ -476,7 +557,7 @@ export async function getHomeNewArrivals(): Promise<NewArrivalItem[]> {
     .overrideTypes<ProductRow[], { merge: false }>();
   if (productsError) throw new Error(`No se pudieron cargar los nuevos ingresos: ${productsError.message}`);
 
-  const byId = new Map(toStoreProducts(products).map((p) => [p.id, p]));
+  const byId = new Map((await toStoreProducts(products)).map((p) => [p.id, p]));
   return rows.flatMap((row) => {
     const product = byId.get(row.product_id);
     return product ? [{ product, imageUrl: row.image_url, edgeColor: row.edge_color }] : [];
@@ -582,7 +663,7 @@ export async function searchProducts(query: string): Promise<Product[]> {
   // Pocos productos (decenas): se filtra acá, con todas las palabras y sin tildes.
   const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const words = fold(term).split(" ");
-  return toStoreProducts(data).filter((product) => {
+  return (await toStoreProducts(data)).filter((product) => {
     const variants = product.product_variants
       .map((v) => [v.iphone_models?.name, v.color, v.motif_ref?.name].filter(Boolean).join(" "))
       .join(" ");
@@ -618,7 +699,7 @@ export async function getCurrentPrices(
     .in("product_variants.id", variantIds)
     .overrideTypes<ProductRow[], { merge: false }>();
   if (error) throw new Error(`No se pudieron cargar los precios: ${error.message}`);
-  return toStoreProducts(data).flatMap((product) =>
+  return (await toStoreProducts(data)).flatMap((product) =>
     product.product_variants.map((v) => ({ variant_id: v.id, price: v.price, list_price: v.list_price ?? null })),
   );
 }

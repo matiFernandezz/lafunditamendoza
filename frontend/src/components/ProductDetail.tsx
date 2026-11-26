@@ -270,6 +270,11 @@ export default function ProductDetail({
             <h1 className="font-display text-section font-semibold leading-heading tracking-tight text-pretty">
               {product.name}
             </h1>
+            {product.combo && (
+              <p className="text-[15px] text-ink">
+                Incluye {product.combo.caseName} del color que elijas + {product.combo.glassName} para tu modelo.
+              </p>
+            )}
           </div>
 
           {modelOptions.length > 0 && (

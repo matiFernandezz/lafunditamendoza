@@ -73,7 +73,8 @@ async function loadData() {
   ]);
   return {
     suppliers: suppliers.data,
-    products: products.data,
+    // Un combo funda + vidrio no se compra: se compran sus partes.
+    products: products.data.filter((p) => !p.combo_case_id),
     models: [...models.data].sort((a, b) => a.sort_order - b.sort_order),
     categories: categories.data,
     lastCosts: lastCosts.data,

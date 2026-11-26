@@ -18,7 +18,8 @@ export default function StockSidebar() {
       getAdminProducts()
         .then((res) => {
           if (ignore) return;
-          const active = res.data.filter((p) => p.active);
+          // Los combos funda + vidrio no suman: sus unidades son las de las partes.
+          const active = res.data.filter((p) => p.active && !p.combo_case_id);
           setTotals({
             units: active.reduce((sum, p) => sum + p.product_variants.reduce((s, v) => s + v.stock_quantity, 0), 0),
             products: active.length,

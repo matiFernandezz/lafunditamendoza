@@ -202,6 +202,115 @@ async function discountTests(models) {
   eq("apagado: precio normal", (await currentPrice(id))?.price, 8499);
 }
 
+async function stocks(ids) {
+  const { data } = await admin.from("product_variants").select("id, stock_quantity").in("id", Object.values(ids));
+  const byId = new Map(data.map((r) => [r.id, r.stock_quantity]));
+  return Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, byId.get(id)]));
+}
+
+async function comboTests(models) {
+  group("3. Combo funda + vidrio");
+  const { data: colors } = await admin.from("colors").select("id, name").order("sort_order").limit(2);
+  const [rojo, azul] = colors;
+  const funda = await newProduct(`Silicona Prueba ${RUN}`, "silicona", [
+    { iphone_model_id: models.m13, color_id: rojo.id, color: rojo.name, price: 6500, cost_price: 2000, stock_quantity: 3 },
+    { iphone_model_id: models.m13, color_id: azul.id, color: azul.name, price: 6500, cost_price: 2000, stock_quantity: 1 },
+    { iphone_model_id: models.m17, color_id: rojo.id, color: rojo.name, price: 8800, cost_price: 2500, stock_quantity: 4 },
+  ]);
+  const vidrio = await newProduct(`Vidrio Prueba ${RUN}`, "vidrios-templados", [
+    { iphone_model_id: models.m13, price: 4000, cost_price: 1000, stock_quantity: 2 },
+    { iphone_model_id: models.m17, price: 4000, cost_price: 1000, stock_quantity: 5 },
+  ]);
+  const photo = `/photos/rojo-${RUN}.jpg`;
+  await admin.from("product_images").insert({ product_id: funda.id, url: photo, color_id: rojo.id, sort_order: 0 });
+  const input = {
+    name: `Combo Prueba ${RUN}`,
+    description: "",
+    case_product_id: funda.id,
+    glass_product_id: vidrio.id,
+    price_base: 9000,
+    price_new: 11500,
+  };
+
+  const dashboard = async () => {
+    const { data, error } = await admin.rpc("admin_dashboard", {
+      p_from: new Date(Date.now() - 3_600_000).toISOString(),
+      p_to: new Date().toISOString(),
+      p_prev_from: new Date(Date.now() - 7_200_000).toISOString(),
+      p_prev_to: new Date(Date.now() - 3_600_000).toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return data.stock;
+  };
+  const before = await dashboard();
+
+  eq("sin sesión -> 401", (await api("POST", "/api/combos", input, { auth: false })).status, 401);
+  eq("sin precio -> 400", (await api("POST", "/api/combos", { ...input, price_new: 0 })).status, 400);
+  eq("funda = vidrio -> 400", (await api("POST", "/api/combos", { ...input, glass_product_id: funda.id })).status, 400);
+  const made = await api("POST", "/api/combos", input);
+  eq("crear -> 200 con 3 combinaciones", [made.status, made.body?.data?.variants], [200, 3]);
+  const comboId = made.body?.data?.id;
+  if (comboId) created.products.unshift(comboId);
+
+  const variants = async () =>
+    (
+      await admin
+        .from("product_variants")
+        .select("id, iphone_model_id, color_id, price, cost_price, stock_quantity")
+        .eq("product_id", comboId)
+        .eq("active", true)
+    ).data;
+  const find = (list, model, color) => list.find((v) => v.iphone_model_id === model && v.color_id === color.id);
+  let list = await variants();
+  eq(
+    "precio por línea, costo = funda + vidrio y stock = el menor",
+    [find(list, models.m13, rojo), find(list, models.m13, azul), find(list, models.m17, rojo)].map((v) => [
+      Number(v.price),
+      Number(v.cost_price),
+      v.stock_quantity,
+    ]),
+    [
+      [9000, 3000, 2],
+      [9000, 3000, 1],
+      [11500, 3500, 4],
+    ],
+  );
+  eq("el valor del stock no cuenta el combo dos veces", await dashboard(), before);
+
+  const html = await page(`/producto/${comboId}?modelo=${models.m13}`);
+  check("la ficha usa la foto del color de la funda", html.includes(`rojo-${RUN}`));
+  check("la ficha dice qué incluye", html.includes(`Silicona Prueba ${RUN}`));
+  check("tacha el precio por separado (10.500)", /<s[^>]*>[^<]*10\.500/.test(html));
+
+  const red13 = find(list, models.m13, rojo).id;
+  const parts = {
+    funda: funda.variants[0].id,
+    vidrio: vidrio.variants.find((v) => v.iphone_model_id === models.m13).id,
+  };
+  const order = await reserve(red13);
+  eq("reservar el combo -> 201 a 9000", [order.status, Number(order.body?.data?.total_amount)], [201, 9000]);
+  eq("descuenta la funda y el vidrio", await stocks(parts), { funda: 2, vidrio: 1 });
+  list = await variants();
+  eq("el otro color queda limitado por el vidrio", find(list, models.m13, azul).stock_quantity, 1);
+  await api("POST", `/api/web-orders/${order.body.data.id}/cancel`, { reason: "prueba" });
+  eq("cancelar devuelve todo", await stocks(parts), { funda: 3, vidrio: 2 });
+
+  // Un color nuevo en la funda entra al actualizar, y los precios cambian.
+  const { data: extra } = await admin
+    .from("product_variants")
+    .insert({ product_id: funda.id, sku: `TOF-${RUN}-x`, price: 8800, iphone_model_id: models.m17, color_id: azul.id, color: azul.name, stock_quantity: 2 })
+    .select("id")
+    .single();
+  const updated = await api("POST", "/api/combos", { ...input, product_id: comboId, price_base: 9500 });
+  eq("actualizar suma el color nuevo", [updated.status, updated.body?.data?.created, updated.body?.data?.variants], [200, 1, 4]);
+  list = await variants();
+  eq(
+    "con el precio nuevo y su stock",
+    [Number(find(list, models.m13, rojo).price), find(list, models.m17, azul).stock_quantity, !!extra],
+    [9500, 2, true],
+  );
+}
+
 async function main() {
   const home = await fetch(BASE_URL).catch(() => null);
   if (!home) throw new Error(`La app no responde en ${BASE_URL}. Levantala con "npm run dev".`);
@@ -221,6 +330,7 @@ async function main() {
 
   await slidesTests();
   await discountTests(models);
+  await comboTests(models);
 }
 
 // La regla de stock compartido crea y sincroniza variantes solas: se apaga
