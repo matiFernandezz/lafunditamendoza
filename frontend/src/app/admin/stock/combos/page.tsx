@@ -4,9 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   AdminApiError,
+  addProductImage,
+  deleteProductImage,
   getAdminCategories,
   getAdminIphoneModels,
   getAdminProducts,
+  reorderProductImages,
   saveCaseGlassCombo,
   type AdminCategory,
   type AdminIphoneModel,
@@ -25,6 +28,7 @@ import {
   ADMIN_TEXT_MUTED,
   adminButton,
 } from "../../adminStyles";
+import { PickPhotoButton } from "../../tienda/storeUi";
 import { STOCK_CHANGED } from "../stockData";
 
 // Desde esta línea de iPhone vale el precio "nuevo" (igual que en la base).
@@ -49,6 +53,69 @@ const lineOf = (name: string) => Number(name.match(/^iPhone (\d+)/)?.[1] ?? 0);
 
 function errorMessage(err: unknown) {
   return err instanceof AdminApiError ? err.message : "No se pudo conectar con el servidor.";
+}
+
+/** La portada es la primera foto sin color del combo. */
+const coverOf = (combo: AdminProduct | null) =>
+  combo?.product_images.find((img) => img.color_id === null && img.motif_id === null) ?? null;
+
+/** Sube la foto, la deja primera (portada) y saca la portada anterior. */
+async function setCover(productId: string, file: File, combo: AdminProduct | null) {
+  const previous = coverOf(combo);
+  const added = await addProductImage(productId, file);
+  const others = (combo?.product_images ?? []).filter((img) => img.id !== previous?.id).map((img) => img.id);
+  if (previous) await deleteProductImage(productId, previous.id);
+  if (others.length > 0) await reorderProductImages(productId, [added.data.id, ...others]);
+}
+
+/**
+ * La foto con la que abre el combo en la tienda (ficha y tarjetas). En un combo
+ * nuevo queda elegida y se sube al crearlo; en uno ya creado, se sube al momento.
+ */
+function CoverPhoto({
+  url,
+  busy,
+  onPick,
+  onRemove,
+  onError,
+}: {
+  url: string | null;
+  busy: boolean;
+  onPick: (file: File) => void;
+  onRemove: () => void;
+  onError: (message: string) => void;
+}) {
+  return (
+    <div>
+      <span className={ADMIN_LABEL}>Foto de portada</span>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-admin-border bg-admin-bg">
+          {url ? (
+            // eslint-disable-next-line @next/next/no-img-element -- vista previa de la foto tal cual.
+            <img src={url} alt="Portada del combo" className="size-full object-cover" />
+          ) : (
+            <span className={ADMIN_TEXT_MUTED}>Sin foto</span>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <p className={ADMIN_TEXT_MUTED}>
+            Es la que se ve al principio. Cuando eligen modelo o color, se muestra la funda de ese color. Cuadrada queda
+            mejor.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <PickPhotoButton disabled={busy} onError={onError} onPick={onPick}>
+              {url ? "Cambiar foto" : "Subir foto"}
+            </PickPhotoButton>
+            {url && (
+              <button type="button" disabled={busy} onClick={onRemove} className={adminButton("ghost", "sm")}>
+                Quitar
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function ComboForm({
@@ -91,6 +158,9 @@ function ComboForm({
   const [priceBase, setPriceBase] = useState(priceFor(false));
   const [priceNew, setPriceNew] = useState(priceFor(true));
   const [saving, setSaving] = useState(false);
+  // Combo nuevo: la portada elegida espera a que el combo exista.
+  const [pending, setPending] = useState<{ file: File; url: string } | null>(null);
+  const cover = coverOf(combo);
   const id = combo?.id ?? "nuevo";
 
   // Modelos que tienen la funda pero no el vidrio: quedan sin combo.
@@ -100,6 +170,36 @@ function ComboForm({
   const withCase = modelsOf(caseId);
   const without = caseId && glassId ? data.models.filter((m) => withCase.has(m.id) && !withGlass.has(m.id)) : [];
   const inStock = combo?.product_variants.filter((v) => v.stock_quantity > 0).length ?? 0;
+
+  async function changeCover(action: () => Promise<void>, message: string) {
+    setSaving(true);
+    try {
+      await action();
+      onSaved(message);
+    } catch (err) {
+      onError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function pickCover(file: File) {
+    if (combo) {
+      void changeCover(() => setCover(combo.id, file, combo), "Portada guardada: ya se ve así en la tienda.");
+      return;
+    }
+    if (pending) URL.revokeObjectURL(pending.url);
+    setPending({ file, url: URL.createObjectURL(file) });
+  }
+
+  function removeCover() {
+    if (combo && cover) {
+      void changeCover(() => deleteProductImage(combo.id, cover.id), "Portada quitada.");
+      return;
+    }
+    if (pending) URL.revokeObjectURL(pending.url);
+    setPending(null);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -116,9 +216,19 @@ function ComboForm({
         price_base: Number(priceBase),
         price_new: Number(priceNew),
       });
+      // El combo ya quedó creado: si la foto falla, se avisa y se sube desde su tarjeta.
+      let photoFailed = false;
+      if (pending) {
+        try {
+          await setCover(res.data.id, pending.file, null);
+        } catch {
+          photoFailed = true;
+        }
+      }
       window.dispatchEvent(new Event(STOCK_CHANGED));
       onSaved(
-        `${combo ? "Combo actualizado" : "Combo creado"}: ${res.data.variants} combinaciones de modelo y color, ${res.data.in_stock} con stock.`,
+        `${combo ? "Combo actualizado" : "Combo creado"}: ${res.data.variants} combinaciones de modelo y color, ${res.data.in_stock} con stock.` +
+          (photoFailed ? " La foto de portada no se pudo subir: probá de nuevo desde el combo." : ""),
       );
     } catch (err) {
       onError(errorMessage(err));
@@ -173,7 +283,7 @@ function ComboForm({
         <h2 className={ADMIN_SECTION_TITLE}>{combo ? combo.name : "Combo nuevo"}</h2>
         {combo && (
           <Link href={`/admin/stock/producto/${combo.id}`} className={adminButton("secondary", "sm")}>
-            Fotos y publicación
+            Más fotos y publicación
           </Link>
         )}
       </div>
@@ -183,6 +293,14 @@ function ComboForm({
           {!combo.active && " Está oculto en la tienda."}
         </p>
       )}
+
+      <CoverPhoto
+        url={combo ? (cover?.url ?? null) : (pending?.url ?? null)}
+        busy={saving}
+        onPick={pickCover}
+        onRemove={removeCover}
+        onError={onError}
+      />
 
       <div>
         <label htmlFor={`${id}-name`} className={ADMIN_LABEL}>

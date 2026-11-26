@@ -158,7 +158,12 @@ export default function ProductDetail({
   // producto en las miniaturas: elegir un color o motivo salta a su foto, y
   // tocar la foto de otro lo elige.
   const multi = swatches || motifSelect;
-  const activeGroupId = swatches ? colorId : motifId;
+  // Un combo con foto de portada abre con ella: la del color aparece cuando se
+  // elige modelo o color (o si el link ya trae uno).
+  const [picked, setPicked] = useState(Boolean(initialModelId || initialColorSlug));
+  const showCover =
+    product.combo !== null && !picked && product.product_images.some((img) => img.color_id === null);
+  const activeGroupId = showCover ? null : swatches ? colorId : motifId;
   // Las miniaturas son las de los colores (o motivos) que hay en stock para el modelo elegido, más
   // las fotos generales (sin color). Cambiar de modelo cambia las miniaturas. Sin modelo elegido,
   // salen los de todos los modelos que tienen stock.
@@ -180,6 +185,7 @@ export default function ProductDetail({
   const atLimit = stock > 0 && inCart >= stock;
 
   function handleModelChange(nextModelId: string) {
+    setPicked(true);
     setModelId(nextModelId);
     setOption("");
     if (swatches) {
@@ -201,6 +207,7 @@ export default function ProductDetail({
   }
 
   function handleColorChange(id: string) {
+    setPicked(true);
     setWantedColorId(id);
     writeToUrl("color", colors.find((c) => c.id === id)?.slug);
   }
@@ -310,6 +317,8 @@ export default function ProductDetail({
                         value={c.slug}
                         checked={c.id === colorId}
                         onChange={() => handleColorChange(c.id)}
+                        // Tocar el que ya está elegido no dispara onChange: igual muestra su foto.
+                        onClick={() => setPicked(true)}
                         aria-label={c.name}
                         className="peer sr-only"
                       />

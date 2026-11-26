@@ -81,8 +81,14 @@ export default function ProductEditor({
   const attrs: { id: string; name: string; hex?: string }[] = (usesMotifs ? library.motifs : library.colors).filter((a) =>
     usedIds.has(a.id),
   );
+  // Un combo funda + vidrio toma las fotos por color de la funda: no le falta ninguna.
+  const fromCase = Boolean(product.combo_case_id);
   const missingPhotos = new Set(
-    usesMotifs ? motifsWithoutPhotos(all, product.product_images) : colorsWithoutPhotos(all, product.product_images),
+    fromCase
+      ? []
+      : usesMotifs
+        ? motifsWithoutPhotos(all, product.product_images)
+        : colorsWithoutPhotos(all, product.product_images),
   );
   const variantCount = (id: string) => all.filter((v) => idOf(v) === id).length;
   const unitsOf = (id: string) => all.filter((v) => idOf(v) === id).reduce((sum, v) => sum + v.stock_quantity, 0);
@@ -155,6 +161,11 @@ export default function ProductEditor({
               : en la web muestra las generales.
             </p>
           )}
+          {fromCase && (
+            <p className={`mt-2.5 ${ADMIN_TEXT_MUTED}`}>
+              Las fotos de cada color son las de la funda: no hace falta subirlas acá.
+            </p>
+          )}
         </section>
       )}
 
@@ -176,6 +187,7 @@ export default function ProductEditor({
                 motifId: usesMotifs ? (selected?.id ?? null) : null,
               }}
               onChange={onImagesChange}
+              fromCase={fromCase}
             />
           </section>
 

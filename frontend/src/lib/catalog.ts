@@ -67,10 +67,12 @@ export type Product = {
   discount: ActiveDiscount | null;
   /** Combo funda + vidrio: qué incluye (null = no es uno). */
   combo: { caseName: string; glassName: string } | null;
+  /** Categorías donde sale además de la suya: un combo, también en las de su funda. */
+  also_in: string[];
 };
 
 /** Un producto como viene de la base, con el descuento de su categoría sin aplicar. */
-type ProductRow = Omit<Product, "discount" | "combo" | "category"> & {
+type ProductRow = Omit<Product, "discount" | "combo" | "category" | "also_in"> & {
   combo_case_id: string | null;
   combo_glass_id: string | null;
   category: (NonNullable<Product["category"]> & CategoryDiscountFields) | null;
@@ -101,6 +103,7 @@ function withDiscounts(rows: ProductRow[]): Product[] {
       ...row,
       discount,
       combo: null,
+      also_in: [],
       product_variants: discount
         ? row.product_variants.map((v) => ({
             ...v,
@@ -116,7 +119,7 @@ function withDiscounts(rows: ProductRow[]): Product[] {
 type ComboPart = {
   id: string;
   name: string;
-  category: CategoryDiscountFields | null;
+  category: (CategoryDiscountFields & { id: string; parent_id: string | null }) | null;
   product_images: ProductImage[];
   product_variants: { price: number; iphone_model_id: string | null; color_id: string | null }[];
 };
@@ -148,6 +151,7 @@ function withCombo(product: Product, caseProduct: ComboPart, glass: ComboPart, n
   return {
     ...product,
     combo: { caseName: caseProduct.name, glassName: glass.name },
+    also_in: [caseProduct.category?.id, caseProduct.category?.parent_id].filter((id): id is string => Boolean(id)),
     product_images: [...product.product_images, ...casePhotos],
     product_variants: product.product_variants.map((v) => {
       const casePrice = priceOf(caseProduct, v.iphone_model_id, v.color_ref?.id);
@@ -170,7 +174,7 @@ async function toStoreProducts(rows: ProductRow[]): Promise<Product[]> {
   const { data, error } = await supabase
     .from("products")
     .select(
-      `id, name, category:categories(${DISCOUNT_COLUMNS}), product_images(id, url, sort_order, color_id, motif_id), product_variants(price, iphone_model_id, color_id)`,
+      `id, name, category:categories(id, parent_id, ${DISCOUNT_COLUMNS}), product_images(id, url, sort_order, color_id, motif_id), product_variants(price, iphone_model_id, color_id)`,
     )
     .in("id", partIds)
     .eq("product_variants.active", true)
@@ -313,18 +317,41 @@ export function groupModelsByLine(models: IphoneModel[]): ModelLine[] {
  * salen de la misma consulta.
  */
 export async function getProductsInCategory(categoryIds: string[]): Promise<Product[]> {
+  const [{ data, error }, combos] = await Promise.all([
+    supabase
+      .from("products")
+      .select(PRODUCT_SELECT)
+      .in("category_id", categoryIds)
+      .eq("active", true)
+      .eq("product_variants.active", true)
+      .gt("product_variants.stock_quantity", 0)
+      .order("name")
+      .order("price", { referencedTable: "product_variants" })
+      .order("sort_order", { referencedTable: "product_images", ascending: true })
+      .overrideTypes<ProductRow[], { merge: false }>(),
+    getCombos(),
+  ]);
+  if (error) throw new Error(`No se pudieron cargar los productos: ${error.message}`);
+  const own = await toStoreProducts(data);
+  // Los combos de otra categoría cuya funda es de alguna de estas.
+  const ownIds = new Set(own.map((p) => p.id));
+  const wanted = new Set(categoryIds);
+  return [...own, ...combos.filter((p) => !ownIds.has(p.id) && p.also_in.some((id) => wanted.has(id)))];
+}
+
+/** Los combos funda + vidrio con stock: salen también en las categorías de su funda. */
+async function getCombos(): Promise<Product[]> {
   const { data, error } = await supabase
     .from("products")
     .select(PRODUCT_SELECT)
-    .in("category_id", categoryIds)
+    .not("combo_case_id", "is", null)
     .eq("active", true)
     .eq("product_variants.active", true)
     .gt("product_variants.stock_quantity", 0)
-    .order("name")
     .order("price", { referencedTable: "product_variants" })
     .order("sort_order", { referencedTable: "product_images", ascending: true })
     .overrideTypes<ProductRow[], { merge: false }>();
-  if (error) throw new Error(`No se pudieron cargar los productos: ${error.message}`);
+  if (error) throw new Error(`No se pudieron cargar los combos: ${error.message}`);
   return toStoreProducts(data);
 }
 
@@ -459,6 +486,7 @@ export async function getProduct(id: string): Promise<Product | null> {
 
 /** Cantidad de productos activos con al menos una variante activa y con stock, por categoría. */
 export async function getProductCountsByCategory(): Promise<Record<string, number>> {
+  const combosPromise = getCombos();
   const { data, error } = await supabase
     .from("products")
     .select("category_id, product_variants!inner(id)")
@@ -470,6 +498,10 @@ export async function getProductCountsByCategory(): Promise<Record<string, numbe
 
   const counts: Record<string, number> = {};
   for (const row of data) counts[row.category_id] = (counts[row.category_id] ?? 0) + 1;
+  // Cada combo cuenta además en las categorías de su funda (el tipo y Fundas).
+  for (const combo of await combosPromise) {
+    for (const id of combo.also_in) counts[id] = (counts[id] ?? 0) + 1;
+  }
   return counts;
 }
 

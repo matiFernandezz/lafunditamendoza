@@ -104,7 +104,7 @@ export function buildListing(
   const sort = SORT_OPTIONS.some((o) => o.value === params.orden) ? (params.orden as SortValue) : DEFAULT_SORT;
 
   const ofType = (products: Product[], typeId: string | null) =>
-    typeId ? products.filter((p) => p.category?.id === typeId) : products;
+    typeId ? products.filter((p) => p.category?.id === typeId || p.also_in.includes(typeId)) : products;
 
   // El modelo aplica si el tipo elegido es "por modelo" (fundas, lentes de
   // cámara…). Sin tipo elegido, solo si TODOS los tipos lo son (Fundas sí,

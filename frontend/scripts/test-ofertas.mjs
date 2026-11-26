@@ -282,6 +282,23 @@ async function comboTests(models) {
   check("la ficha dice qué incluye", html.includes(`Silicona Prueba ${RUN}`));
   check("tacha el precio por separado (10.500)", /<s[^>]*>[^<]*10\.500/.test(html));
 
+  const cover = `/photos/portada-${RUN}.jpg`;
+  await admin.from("product_images").insert({ product_id: comboId, url: cover, sort_order: 0 });
+  // La foto grande es la que lleva el nombre del producto como texto alternativo.
+  const bigPhoto = (body, url) =>
+    (body.match(/<img[^>]*>/g) ?? []).some((img) => img.includes(`alt="${input.name}"`) && img.includes(`src="${url}"`));
+  const closed = await page(`/producto/${comboId}`);
+  check("con portada, la ficha abre con ella", bigPhoto(closed, cover) && !bigPhoto(closed, photo));
+  const { data: red } = await admin.from("colors").select("slug").eq("id", rojo.id).single();
+  const chosen = await page(`/producto/${comboId}?modelo=${models.m13}&color=${red.slug}`);
+  check("con modelo y color elegidos muestra la funda de ese color", bigPhoto(chosen, photo));
+
+  const listed = async (path) => (await page(path)).includes(`href="/producto/${comboId}`);
+  check("sale en Fundas", await listed("/categoria/fundas"));
+  check("sale en el filtro Silicona", await listed("/categoria/fundas?tipo=silicona"));
+  check("sigue en Accesorios", await listed("/categoria/accesorios"));
+  check("no sale en el filtro Diseño", !(await listed("/categoria/fundas?tipo=diseno")));
+
   const red13 = find(list, models.m13, rojo).id;
   const parts = {
     funda: funda.variants[0].id,

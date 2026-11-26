@@ -30,11 +30,14 @@ import { ADMIN_TEXT_MUTED, adminButton } from "../adminStyles";
 const GENERAL = { colorId: null, motifId: null };
 
 export default function ProductImageGallery({
+  fromCase = false,
   productId,
   images,
   group = GENERAL,
   onChange,
 }: {
+  /** Combo funda + vidrio: las fotos por color salen de la funda. */
+  fromCase?: boolean;
   productId: string;
   images: AdminProductImage[];
   /** De qué son las fotos que se ven. Por defecto, las generales. */
@@ -227,7 +230,11 @@ export default function ProductImageGallery({
         </div>
       ) : (
         <p className={ADMIN_TEXT_MUTED}>
-          {!isGeneral
+          {fromCase && sorted.length === 0
+            ? isGeneral
+              ? "Subí acá la portada del combo. Sin portada, se ven las fotos de la funda."
+              : "Se usa la foto de este color de la funda."
+            : !isGeneral
             ? sorted.length > 0
               ? `Se muestran cuando el cliente elige este ${group.motifId ? "diseño" : "color"}. Tocá una foto para moverla o quitarla.`
               : `Sin fotos de este ${group.motifId ? "diseño" : "color"}: en la web se usan las generales.`

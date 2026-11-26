@@ -245,9 +245,11 @@ function StockCategory() {
         <ul className="divide-y divide-admin-border overflow-hidden rounded-lg border border-admin-border bg-admin-surface">
           {rows.map(({ product, variants, units, empty }) => {
             const thumb = [...product.product_images].sort((a, b) => a.sort_order - b.sort_order)[0]?.url;
-            const missingPhotos =
-              colorsWithoutPhotos(product.product_variants, product.product_images).length +
-              motifsWithoutPhotos(product.product_variants, product.product_images).length;
+            // Un combo funda + vidrio usa las fotos por color de la funda.
+            const missingPhotos = product.combo_case_id
+              ? 0
+              : colorsWithoutPhotos(product.product_variants, product.product_images).length +
+                motifsWithoutPhotos(product.product_variants, product.product_images).length;
             return (
               <li key={product.id}>
                 <Link
