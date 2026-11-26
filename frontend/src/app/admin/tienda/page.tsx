@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, Monitor, Palette, Smartphone, Trash2 } from "lucide-react";
+import { Eye, EyeOff, ImagePlus, Monitor, Palette, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import SlideLayers from "@/components/SlideLayers";
@@ -114,6 +114,7 @@ function SlideCard({
             ) : (
               <span className={adminBadge("neutral")}>Diseño automático</span>
             )}
+            {!slide.visible && <span className={adminBadge("warn")}>Oculta</span>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ReorderButtons
@@ -123,6 +124,29 @@ function SlideCard({
               onMove={onMove}
               label={`la foto ${index + 1}`}
             />
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() =>
+                run(async () => {
+                  const res = await updateHomeSlide(slide.id, { visible: !slide.visible });
+                  onChanged(
+                    res.data,
+                    res.data.visible
+                      ? "Foto visible: ya se ve en el carrusel de la tienda."
+                      : "Foto oculta: sigue acá, pero la tienda no la muestra.",
+                  );
+                })
+              }
+              className={adminButton("ghost", "sm")}
+            >
+              {slide.visible ? (
+                <EyeOff aria-hidden="true" className="size-4" />
+              ) : (
+                <Eye aria-hidden="true" className="size-4" />
+              )}
+              {slide.visible ? "Ocultar en el carrusel" : "Mostrar en el carrusel"}
+            </button>
             {confirmDelete ? (
               <>
                 <button
@@ -158,7 +182,9 @@ function SlideCard({
         </div>
 
         {/* Así se ve en la tienda: computadora (apaisada) y celular (vertical). */}
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)]">
+        <div
+          className={`grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)] ${slide.visible ? "" : "opacity-60"}`}
+        >
           <div className="flex flex-col gap-2">
             <p className="flex items-center gap-1.5 text-sm font-semibold text-admin-text">
               <Monitor aria-hidden="true" className="size-4" /> Computadora

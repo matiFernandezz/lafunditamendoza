@@ -3,7 +3,7 @@ import { isStoreImageUrl } from "@/lib/server/storeContent";
 import { parseSlideLayout } from "@/lib/slideLayout";
 
 export const SLIDE_SELECT =
-  "id, sort_order, image_url, mobile_image_url, alt, kind, label, title, subtitle, cta_label, cta_href, position, position_mobile, dim, text_size, text_position, logo_position, logo_size, layout";
+  "id, sort_order, image_url, mobile_image_url, alt, kind, label, title, subtitle, cta_label, cta_href, position, position_mobile, dim, text_size, text_position, logo_position, logo_size, layout, visible";
 
 const KINDS = ["rango", "titulo", "logo", "foto"];
 const TEXT_SIZES = ["chico", "mediano", "grande"];
@@ -40,6 +40,7 @@ export function parseSlideFields(
     logo_position,
     logo_size,
     layout,
+    visible,
   } = body;
   const fields: Record<string, unknown> = {};
 
@@ -52,6 +53,11 @@ export function parseSlideFields(
       return { error: "mobile_image_url tiene que ser una foto subida desde Tienda (o null)" };
     }
     fields.mobile_image_url = mobile_image_url;
+  }
+  // Oculta: sigue en el panel pero la tienda no la muestra.
+  if (visible !== undefined) {
+    if (typeof visible !== "boolean") return { error: "visible debe ser true o false" };
+    fields.visible = visible;
   }
   if (kind !== undefined) {
     if (typeof kind !== "string" || !KINDS.includes(kind))

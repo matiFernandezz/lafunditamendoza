@@ -946,6 +946,8 @@ export type HomeSlide = {
   logo_size: HomeSlideTextSize | null;
   /** Diseño del editor, por dispositivo (null = el carrusel de antes). */
   layout: SlideLayout | null;
+  /** false = oculta: no se muestra en la tienda. */
+  visible: boolean;
 };
 
 export type HomeSlideTextSize = "chico" | "mediano" | "grande";

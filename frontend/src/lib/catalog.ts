@@ -385,13 +385,14 @@ export type HomeSlideRow = {
   layout: SlideLayout | null;
 };
 
-/** Fotos del carrusel de la portada, en orden. */
+/** Fotos del carrusel de la portada, en orden. Las ocultas desde el panel no salen. */
 export async function getHomeSlides(): Promise<HomeSlideRow[]> {
   const { data, error } = await supabase
     .from("home_slides")
     .select(
       "id, image_url, mobile_image_url, alt, kind, label, title, subtitle, cta_label, cta_href, position, position_mobile, dim, text_size, text_position, logo_position, logo_size, layout",
     )
+    .eq("visible", true)
     .order("sort_order")
     .order("created_at")
     .overrideTypes<HomeSlideRow[], { merge: false }>();
