@@ -21,12 +21,12 @@ export const SALE_SELECT = `id, sale_date, payment_method, channel, subtotal, to
   notes, status, voided_at, void_reason, customer_name,
   web_order:web_orders ( code ),
   sale_items (
-    id, variant_id, quantity, unit_price, unit_cost,
+    id, variant_id, quantity, unit_price, unit_cost, list_price,
     ${VARIANT_WITH_NAMES}
   )`;
 
 const WEB_ORDER_ITEMS_SELECT = `items:web_order_items (
-    id, quantity, unit_price,
+    id, quantity, unit_price, list_price,
     ${VARIANT_WITH_NAMES}
   )`;
 

@@ -135,7 +135,9 @@ export default function WebOrderCard({
                 </span>
                 <span className={`block ${ADMIN_TEXT_MUTED}`}>
                   {detail ? `${detail} · ` : ""}
-                  {i.quantity} × {formatPrice(i.unit_price)}
+                  {i.quantity} ×{" "}
+                  {i.list_price !== null && <s className="mr-1.5 opacity-70">{formatPrice(i.list_price)}</s>}
+                  {formatPrice(i.unit_price)}
                 </span>
               </span>
               <span className="shrink-0 font-mono text-[15px] tabular-nums text-admin-text">

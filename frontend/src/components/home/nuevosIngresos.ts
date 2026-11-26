@@ -9,11 +9,13 @@ import type { NuevoIngreso } from "./NuevosIngresosApilado";
 export function buildNuevosIngresos(items: NewArrivalItem[]): NuevoIngreso[] {
   return items.flatMap(({ product, imageUrl, edgeColor }) => {
     if (product.product_variants.length === 0) return [];
+    const cheapest = product.product_variants.reduce((a, b) => (b.price < a.price ? b : a));
     return [
       {
         id: product.id,
         name: product.name,
-        price: Math.min(...product.product_variants.map((v) => v.price)),
+        price: cheapest.price,
+        listPrice: cheapest.list_price,
         href: `/producto/${product.id}`,
         cutoutUrl: imageUrl,
         edgeColor,

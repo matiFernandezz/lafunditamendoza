@@ -4,7 +4,7 @@ import Image from "@/components/SafeImage";
 import Link from "next/link";
 import { useState } from "react";
 import { coverImage, type Product } from "@/lib/catalog";
-import { formatPriceRange } from "@/lib/format";
+import PriceTag from "@/components/PriceTag";
 import { firstImageOfColor, productColors, tileDots } from "@/lib/productColors";
 
 // Una card por producto/diseño, nunca una por combinación modelo/color:
@@ -24,7 +24,9 @@ export default function ProductTile({
   product: Product;
   modelId?: string;
 }) {
-  const price = formatPriceRange(product.product_variants.map((v) => v.price));
+  const prices = product.product_variants.map((v) => v.price);
+  // La variante más barata: su precio (y el de lista, si está rebajada) va en la card.
+  const cheapest = product.product_variants.reduce((a, b) => (b.price < a.price ? b : a));
   const href = modelId ? `/producto/${product.id}?modelo=${modelId}` : `/producto/${product.id}`;
   const colors = productColors(product.product_variants);
   const dots = tileDots(colors);
@@ -49,12 +51,22 @@ export default function ProductTile({
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-graphite">Sin foto</div>
         )}
+        {product.discount && (
+          <span className="absolute left-2 top-2 rounded-full bg-ink px-2.5 py-1.5 text-[11px] font-semibold uppercase leading-none tracking-[0.08em] text-paper">
+            {product.discount.label ?? "Oferta"} −{product.discount.percent}%
+          </span>
+        )}
       </div>
       <div className="flex flex-col gap-0.5 pt-3">
         <p className="font-display text-card font-semibold leading-heading tracking-tight underline-offset-[3px] group-hover:underline">
           {product.name}
         </p>
-        <p className="font-mono text-sm tabular-nums text-graphite">{price}</p>
+        <PriceTag
+          price={cheapest.price}
+          listPrice={cheapest.list_price}
+          from={new Set(prices).size > 1}
+          className={cheapest.list_price ? "pt-0.5" : "text-graphite"}
+        />
         {dots.shown.length > 0 && (
           <p className="flex items-center gap-1.5 pt-1.5" onMouseLeave={() => setHoverImage(null)}>
             <span className="sr-only">

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import PriceTag from "@/components/PriceTag";
 import { formatPrice } from "@/lib/format";
 import type { PublicReservation } from "@/lib/reservations";
 import { RESERVATION_HOURS, STORE_WHATSAPP, TRANSFER } from "@/lib/storeConfig";
@@ -165,7 +166,13 @@ export default function ReservationView({ reservation: r }: { reservation: Publi
                   {detail ? `· ${detail} ` : ""}×{i.quantity}
                 </span>
               </span>
-              <span className="shrink-0 font-mono tabular-nums">{formatPrice(i.quantity * i.unit_price)}</span>
+              <PriceTag
+                size="sm"
+                align="end"
+                price={i.quantity * i.unit_price}
+                listPrice={i.list_price ? i.quantity * i.list_price : null}
+                className="shrink-0"
+              />
             </div>
           );
         })}

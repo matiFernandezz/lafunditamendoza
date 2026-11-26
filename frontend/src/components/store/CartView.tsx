@@ -1,16 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import PageHeader from "@/components/PageHeader";
+import PriceTag from "@/components/PriceTag";
 import CouponBox from "@/components/store/CouponBox";
 import QuantityControl from "@/components/store/QuantityControl";
-import { useCart } from "@/lib/cart";
+import { refreshCartPrices, useCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import { RESERVATION_HOURS } from "@/lib/storeConfig";
 import { STORE_BUTTON, STORE_CAP, STORE_NARROW } from "@/lib/storeStyles";
 
 export default function CartView() {
   const cart = useCart();
+  // Al abrir el carrito, los precios de hoy (puede haber empezado o terminado un descuento).
+  useEffect(() => {
+    void refreshCartPrices();
+  }, []);
 
   return (
     <div className={STORE_NARROW}>
@@ -44,7 +50,7 @@ export default function CartView() {
                     {item.name}
                   </span>
                   {item.detail && <span className="text-[15px] text-graphite">{item.detail}</span>}
-                  <span className="font-mono text-[15px] tabular-nums text-ink">{formatPrice(item.price)}</span>
+                  <PriceTag size="sm" price={item.price} listPrice={item.listPrice} className="text-ink" />
                   <div className="mt-1 flex items-center justify-between gap-3">
                     <QuantityControl
                       value={item.quantity}
@@ -84,6 +90,9 @@ export default function CartView() {
                 {formatPrice(cart.payable)}
               </span>
             </div>
+            {cart.savings > 0 && (
+              <p className="text-[15px] font-medium text-ink">Estás ahorrando {formatPrice(cart.savings)} con la oferta.</p>
+            )}
             <p className="text-[15px] text-graphite">
               Pagás por transferencia. Al comprar te reservamos las fundas por {RESERVATION_HOURS} horas.
             </p>

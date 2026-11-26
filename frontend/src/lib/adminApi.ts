@@ -6,6 +6,7 @@ import type { SlideLayout } from "./slideLayout";
 import { compressImage } from "@/lib/compressImage";
 import { PRODUCT_IMAGE_BUCKET } from "@/lib/productImages";
 import { createClient } from "@/lib/supabase/client";
+import type { CategoryDiscountFields } from "./discounts";
 
 export class AdminApiError extends Error {
   status: number;
@@ -204,6 +205,8 @@ export type SaleLine = {
   variant_id: string;
   quantity: number;
   unit_price: number;
+  /** Precio de lista, si se cobró rebajado (ventas web con descuento). */
+  list_price: number | null;
   /** Costo de la variante al momento de la venta (para la ganancia). */
   unit_cost: number;
   variant: {
@@ -382,11 +385,15 @@ export type AdminCategory = {
   by_model: boolean | null;
   /** Foto de su mosaico en la home (null = sin foto). */
   home_image_url: string | null;
-};
+} & CategoryDiscountFields;
 
 export function updateCategory(
   id: string,
-  patch: { variant_kind?: VariantKind | null; by_model?: boolean | null; home_image_url?: string | null },
+  patch: {
+    variant_kind?: VariantKind | null;
+    by_model?: boolean | null;
+    home_image_url?: string | null;
+  } & Partial<CategoryDiscountFields>,
 ): Promise<{ data: AdminCategory }> {
   return adminFetch(`/api/categories/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
 }
@@ -768,6 +775,7 @@ export type WebOrder = {
     id: string;
     quantity: number;
     unit_price: number;
+    list_price: number | null;
     variant: SaleLine["variant"];
   }[];
 };

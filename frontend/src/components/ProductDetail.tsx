@@ -3,12 +3,12 @@
 import { Check, Plus } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import PriceTag from "@/components/PriceTag";
 import ProductGallery from "@/components/ProductGallery";
 import ProductModelPicker, { type PickerModel } from "@/components/ProductModelPicker";
 import RelatedProducts from "@/components/RelatedProducts";
 import { useCart } from "@/lib/cart";
 import { coverImage, type Product, type ProductImage } from "@/lib/catalog";
-import { formatPrice } from "@/lib/format";
 import {
   MIN_COLORS_FOR_SELECTOR,
   availableColorIds,
@@ -139,6 +139,7 @@ export default function ProductDetail({
     : [];
   const fromPrice = priceVariants.length > 0 ? Math.min(...priceVariants.map((v) => v.price)) : null;
   const pricesVary = priceVariants.some((v) => v.price !== fromPrice);
+  const fromListPrice = priceVariants.find((v) => v.price === fromPrice)?.list_price;
 
   // Fotos del color elegido; sin fotos propias, las generales. Un producto de
   // un solo color también usa las suyas si las tiene.
@@ -235,6 +236,7 @@ export default function ProductDetail({
         .filter(Boolean)
         .join(" · "),
       price: selectedVariant.price,
+      listPrice: selectedVariant.list_price ?? null,
       max: stock,
       image: galleryImages[0]?.url ?? coverImage(product),
     });
@@ -259,9 +261,16 @@ export default function ProductDetail({
         />
 
         <div className="space-y-6">
-          <h1 className="font-display text-section font-semibold leading-heading tracking-tight text-pretty">
-            {product.name}
-          </h1>
+          <div className="space-y-3">
+            {product.discount && (
+              <p className="inline-flex rounded-full bg-ink px-3 py-1.5 text-xs font-semibold uppercase tracking-label text-paper">
+                {product.discount.label ?? "Oferta"} · {product.discount.percent}% off
+              </p>
+            )}
+            <h1 className="font-display text-section font-semibold leading-heading tracking-tight text-pretty">
+              {product.name}
+            </h1>
+          </div>
 
           {modelOptions.length > 0 && (
             <ProductModelPicker
@@ -357,17 +366,14 @@ export default function ProductDetail({
 
           {selectedVariant && needsModel && fromPrice !== null && (
             <div className="space-y-1 border-t border-rule pt-6">
-              <p className="font-mono text-3xl font-medium tabular-nums">
-                {pricesVary && <span className="text-xl">desde </span>}
-                {formatPrice(fromPrice)}
-              </p>
+              <PriceTag size="xl" price={fromPrice} listPrice={fromListPrice} from={pricesVary} />
               <p className="text-sm text-graphite">Elegí tu modelo para ver el stock.</p>
             </div>
           )}
 
           {selectedVariant && !needsModel && (
             <div className="space-y-1 border-t border-rule pt-6">
-              <p className="font-mono text-3xl font-medium tabular-nums">{formatPrice(selectedVariant.price)}</p>
+              <PriceTag size="xl" price={selectedVariant.price} listPrice={selectedVariant.list_price} />
               <p className="text-sm text-graphite">En stock</p>
             </div>
           )}

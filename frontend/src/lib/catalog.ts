@@ -1,3 +1,10 @@
+import {
+  DISCOUNT_COLUMNS,
+  activeDiscount,
+  discountedPrice,
+  type ActiveDiscount,
+  type CategoryDiscountFields,
+} from "./discounts";
 import { parseSlideLayout, type SlideLayout } from "./slideLayout";
 import { supabase } from "./supabase";
 
@@ -30,7 +37,10 @@ export type Variant = {
   color_ref: ColorRef | null;
   /** El motivo (BATMAN…), si el producto usa motivos en vez de colores. */
   motif_ref: MotifRef | null;
+  /** Lo que se paga hoy (ya rebajado, si hay descuento). */
   price: number;
+  /** Precio de lista, solo si hoy se cobra menos: se muestra tachado. */
+  list_price?: number;
   stock_quantity: number;
   iphone_model_id: string | null;
   iphone_models: { name: string; sort_order: number } | null;
@@ -53,6 +63,13 @@ export type Product = {
   created_at: string;
   product_images: ProductImage[];
   product_variants: Variant[];
+  /** El descuento vigente de su categoría (null = ninguno). */
+  discount: ActiveDiscount | null;
+};
+
+/** Un producto como viene de la base, con el descuento de su categoría sin aplicar. */
+type ProductRow = Omit<Product, "discount" | "category"> & {
+  category: (NonNullable<Product["category"]> & CategoryDiscountFields) | null;
 };
 
 /**
@@ -65,7 +82,30 @@ export function coverImage(product: Pick<Product, "product_images">): string | n
 }
 
 const PRODUCT_SELECT =
-  "id, name, description, created_at, category:categories(id, name, slug, parent_id), product_images(id, url, sort_order, color_id, motif_id), product_variants!inner(id, sku, color, price, stock_quantity, iphone_model_id, iphone_models(name, sort_order), color_ref:colors(id, name, slug, hex, sort_order), motif_ref:motifs(id, name, slug, sort_order))";
+  `id, name, description, created_at, category:categories(id, name, slug, parent_id, ${DISCOUNT_COLUMNS}), product_images(id, url, sort_order, color_id, motif_id), product_variants!inner(id, sku, color, price, stock_quantity, iphone_model_id, iphone_models(name, sort_order), color_ref:colors(id, name, slug, hex, sort_order), motif_ref:motifs(id, name, slug, sort_order))`;
+
+/**
+ * Deja cada producto como lo ve el cliente hoy: con el descuento de su
+ * categoría, `price` es el rebajado y `list_price` el original. Todo lo que
+ * lee productos pasa por acá, así filtros, orden y buscador usan el mismo precio.
+ */
+function toStoreProducts(rows: ProductRow[]): Product[] {
+  const now = Date.now();
+  return rows.map((row) => {
+    const discount = activeDiscount(row.category, now);
+    return {
+      ...row,
+      discount,
+      product_variants: discount
+        ? row.product_variants.map((v) => ({
+            ...v,
+            price: discountedPrice(v.price, discount.percent),
+            list_price: v.price,
+          }))
+        : row.product_variants,
+    };
+  });
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -202,9 +242,9 @@ export async function getProductsInCategory(categoryIds: string[]): Promise<Prod
     .order("name")
     .order("price", { referencedTable: "product_variants" })
     .order("sort_order", { referencedTable: "product_images", ascending: true })
-    .overrideTypes<Product[], { merge: false }>();
+    .overrideTypes<ProductRow[], { merge: false }>();
   if (error) throw new Error(`No se pudieron cargar los productos: ${error.message}`);
-  return data;
+  return toStoreProducts(data);
 }
 
 /**
@@ -225,9 +265,9 @@ export async function getProductsByModel(modelId: string): Promise<Product[]> {
     .order("name")
     .order("price", { referencedTable: "product_variants" })
     .order("sort_order", { referencedTable: "product_images", ascending: true })
-    .overrideTypes<Product[], { merge: false }>();
+    .overrideTypes<ProductRow[], { merge: false }>();
   if (error) throw new Error(`No se pudieron cargar los productos: ${error.message}`);
-  return data;
+  return toStoreProducts(data);
 }
 
 /** Productos para "destacados" de la home: los más nuevos con stock. */
@@ -241,9 +281,9 @@ export async function getFeaturedProducts(limit: number): Promise<Product[]> {
     .order("created_at", { ascending: false })
     .order("sort_order", { referencedTable: "product_images", ascending: true })
     .limit(limit)
-    .overrideTypes<Product[], { merge: false }>();
+    .overrideTypes<ProductRow[], { merge: false }>();
   if (error) throw new Error(`No se pudieron cargar los destacados: ${error.message}`);
-  return data;
+  return toStoreProducts(data);
 }
 
 /**
@@ -268,10 +308,10 @@ export async function getHomeLatestProducts(): Promise<Product[]> {
     .eq("product_variants.active", true)
     .gt("product_variants.stock_quantity", 0)
     .order("sort_order", { referencedTable: "product_images", ascending: true })
-    .overrideTypes<Product[], { merge: false }>();
+    .overrideTypes<ProductRow[], { merge: false }>();
   if (error) throw new Error(`No se pudieron cargar los últimos ingresos: ${error.message}`);
   const position = new Map(ids.map((id, index) => [id, index]));
-  return [...data].sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+  return toStoreProducts(data).sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
 }
 
 export type CategoryTile = {
@@ -331,9 +371,9 @@ export async function getProduct(id: string): Promise<Product | null> {
     .gt("product_variants.stock_quantity", 0)
     .order("sort_order", { referencedTable: "product_images", ascending: true })
     .maybeSingle()
-    .overrideTypes<Product | null, { merge: false }>();
+    .overrideTypes<ProductRow | null, { merge: false }>();
   if (error) throw new Error(`No se pudo cargar el producto: ${error.message}`);
-  return data;
+  return data ? toStoreProducts([data])[0] : null;
 }
 
 /** Cantidad de productos activos con al menos una variante activa y con stock, por categoría. */
@@ -433,10 +473,10 @@ export async function getHomeNewArrivals(): Promise<NewArrivalItem[]> {
     .eq("active", true)
     .eq("product_variants.active", true)
     .gt("product_variants.stock_quantity", 0)
-    .overrideTypes<Product[], { merge: false }>();
+    .overrideTypes<ProductRow[], { merge: false }>();
   if (productsError) throw new Error(`No se pudieron cargar los nuevos ingresos: ${productsError.message}`);
 
-  const byId = new Map(products.map((p) => [p.id, p]));
+  const byId = new Map(toStoreProducts(products).map((p) => [p.id, p]));
   return rows.flatMap((row) => {
     const product = byId.get(row.product_id);
     return product ? [{ product, imageUrl: row.image_url, edgeColor: row.edge_color }] : [];
@@ -536,17 +576,49 @@ export async function searchProducts(query: string): Promise<Product[]> {
     .gt("product_variants.stock_quantity", 0)
     .order("created_at", { ascending: false })
     .order("sort_order", { referencedTable: "product_images", ascending: true })
-    .overrideTypes<Product[], { merge: false }>();
+    .overrideTypes<ProductRow[], { merge: false }>();
   if (error) throw new Error(`No se pudo buscar: ${error.message}`);
 
   // Pocos productos (decenas): se filtra acá, con todas las palabras y sin tildes.
   const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const words = fold(term).split(" ");
-  return data.filter((product) => {
+  return toStoreProducts(data).filter((product) => {
     const variants = product.product_variants
       .map((v) => [v.iphone_models?.name, v.color, v.motif_ref?.name].filter(Boolean).join(" "))
       .join(" ");
     const haystack = fold([product.name, product.description ?? "", product.category?.name ?? "", variants].join(" "));
     return words.every((word) => haystack.includes(word));
   });
+}
+
+/** Categorías con descuento vigente (para la barra de avisos de la home). */
+export async function getActiveDiscounts(): Promise<{ categoryName: string; discount: ActiveDiscount }[]> {
+  const { data, error } = await supabase
+    .from("categories")
+    .select(`name, ${DISCOUNT_COLUMNS}`)
+    .eq("discount_active", true)
+    .order("sort_order")
+    .overrideTypes<({ name: string } & CategoryDiscountFields)[], { merge: false }>();
+  if (error) throw new Error(`No se pudieron cargar los descuentos: ${error.message}`);
+  return data.flatMap((row) => {
+    const discount = activeDiscount(row);
+    return discount ? [{ categoryName: row.name, discount }] : [];
+  });
+}
+
+/** El precio de hoy de esas variantes (el carrito lo actualiza al abrirse). */
+export async function getCurrentPrices(
+  variantIds: string[],
+): Promise<{ variant_id: string; price: number; list_price: number | null }[]> {
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .eq("active", true)
+    .eq("product_variants.active", true)
+    .in("product_variants.id", variantIds)
+    .overrideTypes<ProductRow[], { merge: false }>();
+  if (error) throw new Error(`No se pudieron cargar los precios: ${error.message}`);
+  return toStoreProducts(data).flatMap((product) =>
+    product.product_variants.map((v) => ({ variant_id: v.id, price: v.price, list_price: v.list_price ?? null })),
+  );
 }

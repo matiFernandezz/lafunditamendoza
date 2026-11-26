@@ -4,13 +4,15 @@ import Image from "@/components/SafeImage";
 import Link from "next/link";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import ArrowMark from "@/components/ArrowMark";
-import { formatPrice } from "@/lib/format";
+import PriceTag from "@/components/PriceTag";
 import HomeSectionTitle from "./HomeSectionTitle";
 
 export type NuevoIngreso = {
   id: string;
   name: string;
   price: number;
+  /** Precio de lista, si hoy está rebajado. */
+  listPrice?: number;
   href: string;
   /** PNG sin fondo, recortado al contorno de la funda (relación ≈ 0.5). */
   cutoutUrl: string;
@@ -375,7 +377,7 @@ export default function NuevosIngresosApilado({
                 {item.name}
               </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-6 lg:mt-2">
-                <span className="font-mono text-lg text-ink lg:text-[22px]">{formatPrice(item.price)}</span>
+                <PriceTag size="lg" price={item.price} listPrice={item.listPrice} className="text-ink" />
                 <Link href={item.href} className={`${LABEL} group inline-flex min-h-11 items-center gap-2 text-ink`}>
                   Ver funda
                   <ArrowMark className="h-2.5 w-4 transition-transform duration-200 group-hover:translate-x-0.5" strokeWidth={5} />

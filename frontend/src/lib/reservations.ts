@@ -11,6 +11,8 @@ export type ReservationItem = {
   id: string;
   quantity: number;
   unit_price: number;
+  /** Precio de lista, si se reservó rebajado. */
+  list_price: number | null;
   variant: {
     sku: string;
     color: string | null;
@@ -49,6 +51,10 @@ export async function getPublicReservation(token: string): Promise<PublicReserva
   return {
     ...data,
     total_amount: Number(data.total_amount),
-    items: data.items.map((i) => ({ ...i, unit_price: Number(i.unit_price) })),
+    items: data.items.map((i) => ({
+      ...i,
+      unit_price: Number(i.unit_price),
+      list_price: i.list_price === null ? null : Number(i.list_price),
+    })),
   };
 }

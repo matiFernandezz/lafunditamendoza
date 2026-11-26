@@ -4,7 +4,7 @@ import Image from "@/components/SafeImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { formatPrice } from "@/lib/format";
+import PriceTag from "@/components/PriceTag";
 
 type Suggestion = {
   id: string;
@@ -12,6 +12,7 @@ type Suggestion = {
   category: string | null;
   image: string | null;
   min_price: number;
+  list_price: number | null;
   same_price: boolean;
 };
 
@@ -185,10 +186,14 @@ export default function HeaderSearch({
                         <span className="block truncate font-display text-[15px] font-semibold tracking-tight">{item.name}</span>
                         {item.category && <span className="block truncate text-xs text-graphite">{item.category}</span>}
                       </span>
-                      <span className="shrink-0 font-mono text-sm tabular-nums">
-                        {item.same_price ? "" : "desde "}
-                        {formatPrice(item.min_price)}
-                      </span>
+                      <PriceTag
+                        size="sm"
+                        align="end"
+                        price={item.min_price}
+                        listPrice={item.list_price}
+                        from={!item.same_price}
+                        className="shrink-0"
+                      />
                     </Link>
                   </li>
                 ))}

@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CartView from "@/components/store/CartView";
 import PageHeader from "@/components/PageHeader";
-import { useCart } from "@/lib/cart";
+import PriceTag from "@/components/PriceTag";
+import { refreshCartPrices, useCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import { STORE_BUTTON, STORE_CAP, STORE_NARROW } from "@/lib/storeStyles";
 import { startNavigationProgress } from "@/components/NavigationProgress";
@@ -19,6 +20,10 @@ export default function CheckoutView() {
   const [phone, setPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void refreshCartPrices();
+  }, []);
 
   const ready = name.trim().length >= 2 && phone.replace(/\D/g, "").length >= 8;
 
@@ -107,7 +112,13 @@ export default function CheckoutView() {
                 {i.detail ? `· ${i.detail} ` : ""}×{i.quantity}
               </span>
             </span>
-            <span className="shrink-0 font-mono tabular-nums">{formatPrice(i.quantity * i.price)}</span>
+            <PriceTag
+              size="sm"
+              align="end"
+              price={i.quantity * i.price}
+              listPrice={i.listPrice ? i.quantity * i.listPrice : null}
+              className="shrink-0"
+            />
           </div>
         ))}
         {cart.coupon && (

@@ -75,7 +75,9 @@ function SaleDetail({ sale, onVoid }: { sale: Sale; onVoid?: () => void }) {
                 </span>
                 {detail && <span className="block text-[13px] text-admin-muted">{detail}</span>}
                 <span className="block font-mono text-[13px] text-admin-muted">
-                  {item.quantity} × {formatPrice(item.unit_price)}
+                  {item.quantity} ×{" "}
+                  {item.list_price !== null && <s className="mr-1.5 opacity-70">{formatPrice(item.list_price)}</s>}
+                  {formatPrice(item.unit_price)}
                 </span>
               </span>
               <span className="shrink-0 font-mono text-[15px] font-semibold tabular-nums text-admin-text">

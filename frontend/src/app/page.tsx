@@ -14,10 +14,12 @@ import UltimosIngresos from "@/components/home/UltimosIngresos";
 import ModelStrip from "@/components/ModelStrip";
 import RangeHero from "@/components/RangeHero";
 import SlideLayers from "@/components/SlideLayers";
+import { discountAnnouncement } from "@/lib/discounts";
 import { brightnessOf, type SlideLayout } from "@/lib/slideLayout";
 import { InstagramIcon } from "@/components/SocialIcons";
 import {
   ALL_PRODUCTS_SLUG,
+  getActiveDiscounts,
   getCategoryTiles,
   getCommunityContent,
   getHomeLatestProducts,
@@ -241,7 +243,7 @@ function SlideHeadline({ slide, size }: { slide: HomeSlideRow; size: HomeSlideRo
 }
 
 export default async function Home() {
-  const [tiles, models, latest, homeSlides, arrivals, sections, instagramPosts, community] = await Promise.all([
+  const [tiles, models, latest, homeSlides, arrivals, sections, instagramPosts, community, discounts] = await Promise.all([
     getCategoryTiles(),
     getIphoneModels(),
     getHomeLatestProducts(),
@@ -250,7 +252,13 @@ export default async function Home() {
     getHomeSections(),
     getInstagramPosts(),
     getCommunityContent(),
+    getActiveDiscounts(),
   ]);
+  // Con un descuento vigente, su aviso va primero en la barra.
+  const announcements = [
+    ...discounts.map((d) => discountAnnouncement(d.categoryName, d.discount)),
+    ...ANNOUNCEMENTS,
+  ];
   const nuevos = buildNuevosIngresos(arrivals);
 
   const modelLines = groupModelsByLine(models);
@@ -343,7 +351,7 @@ export default async function Home() {
           compu (lg) llena justo lo que queda de pantalla debajo del header (80px)
           y la barra de avisos (28px + 1px de borde). */}
       <div className={`-mt-8 md:-mt-14 ${FULL_BLEED}`}>
-        <AnnouncementBar items={ANNOUNCEMENTS} />
+        <AnnouncementBar items={announcements} />
         {slides.length > 0 && (
           <section
             aria-label="Destacado"

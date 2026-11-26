@@ -15,12 +15,14 @@ export async function GET(request: NextRequest) {
     const products = await searchProducts(query);
     const results = products.slice(0, MAX_RESULTS).map((product) => {
       const prices = product.product_variants.map((v) => v.price);
+      const min = Math.min(...prices);
       return {
         id: product.id,
         name: product.name,
         category: product.category?.name ?? null,
         image: coverImage(product),
-        min_price: Math.min(...prices),
+        min_price: min,
+        list_price: product.product_variants.find((v) => v.price === min)?.list_price ?? null,
         same_price: new Set(prices).size <= 1,
       };
     });

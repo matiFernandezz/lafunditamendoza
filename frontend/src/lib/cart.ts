@@ -12,6 +12,8 @@ export type CartItem = {
   /** "iPhone 15 · rojo" (vacío si es universal y de color único). */
   detail: string;
   price: number;
+  /** Precio de lista, si se agregó rebajado: se muestra tachado. */
+  listPrice?: number | null;
   quantity: number;
   /** Stock que había al agregarlo: tope del +. */
   max: number;
@@ -106,10 +108,40 @@ function subscribeCoupon(listener: () => void) {
   };
 }
 
+/**
+ * Pone en el carrito los precios de hoy: lo guardado puede ser de antes de que
+ * empiece o termine un descuento. Si falla queda como estaba (al reservar, el
+ * precio lo fija el servidor igual).
+ */
+export async function refreshCartPrices(): Promise<void> {
+  const ids = read().map((i) => i.variantId);
+  if (ids.length === 0) return;
+  try {
+    const res = await fetch("/api/tienda/precios", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variant_ids: ids }),
+    });
+    if (!res.ok) return;
+    const json = (await res.json()) as { data: { variant_id: string; price: number; list_price: number | null }[] };
+    const prices = new Map(json.data.map((p) => [p.variant_id, p]));
+    write(
+      read().map((item) => {
+        const now = prices.get(item.variantId);
+        return now ? { ...item, price: now.price, listPrice: now.list_price } : item;
+      }),
+    );
+  } catch {
+    // Sin conexión: se ven los precios guardados.
+  }
+}
+
 export function useCart() {
   const items = useSyncExternalStore(subscribe, read, () => EMPTY);
   const coupon = useSyncExternalStore(subscribeCoupon, readCoupon, () => null);
   const total = items.reduce((sum, i) => sum + i.quantity * i.price, 0);
+  // Lo que se ahorra por precios rebajados (sin contar el cupón).
+  const savings = items.reduce((sum, i) => sum + i.quantity * Math.max(0, (i.listPrice ?? i.price) - i.price), 0);
   // Mismo redondeo que el servidor: al peso más cercano.
   const discount = coupon ? Math.round((total * coupon.percent) / 100) : 0;
 
@@ -118,6 +150,7 @@ export function useCart() {
     count: items.reduce((sum, i) => sum + i.quantity, 0),
     /** Suma de los productos, sin descuento. */
     total,
+    savings,
     coupon,
     discount,
     /** Lo que se paga: el total menos el descuento del cupón. */
