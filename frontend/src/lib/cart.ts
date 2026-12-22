@@ -64,7 +64,8 @@ function subscribe(listener: () => void) {
 
 // Cupón aplicado en el carrito: el porcentaje es solo para mostrarlo; al reservar
 // el servidor lo vuelve a validar y es el que fija el descuento.
-export type CartCoupon = { code: string; percent: number };
+// minAmount: el cupón solo vale si el total de los productos es MAYOR a ese monto (0 = sin mínimo).
+export type CartCoupon = { code: string; percent: number; minAmount: number };
 
 const COUPON_KEY = "lf-cart-coupon";
 let couponCache: CartCoupon | null | undefined;
@@ -75,7 +76,9 @@ function readCoupon(): CartCoupon | null {
   try {
     const parsed = JSON.parse(localStorage.getItem(COUPON_KEY) ?? "null");
     couponCache =
-      parsed && typeof parsed.code === "string" && typeof parsed.percent === "number" ? parsed : null;
+      parsed && typeof parsed.code === "string" && typeof parsed.percent === "number"
+        ? { ...parsed, minAmount: typeof parsed.minAmount === "number" ? parsed.minAmount : 0 }
+        : null;
   } catch {
     couponCache = null;
   }
@@ -143,7 +146,9 @@ export function useCart() {
   // Lo que se ahorra por precios rebajados (sin contar el cupón).
   const savings = items.reduce((sum, i) => sum + i.quantity * Math.max(0, (i.listPrice ?? i.price) - i.price), 0);
   // Mismo redondeo que el servidor: al peso más cercano.
-  const discount = coupon ? Math.round((total * coupon.percent) / 100) : 0;
+  // El cupón con compra mínima no descuenta hasta superarla (el servidor lo vuelve a controlar).
+  const couponApplies = coupon !== null && total > coupon.minAmount;
+  const discount = coupon && couponApplies ? Math.round((total * coupon.percent) / 100) : 0;
 
   return {
     items,
@@ -152,6 +157,8 @@ export function useCart() {
     total,
     savings,
     coupon,
+    /** false si el cupón está puesto pero el carrito todavía no supera su compra mínima. */
+    couponApplies,
     discount,
     /** Lo que se paga: el total menos el descuento del cupón. */
     payable: total - discount,

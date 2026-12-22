@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useCart } from "@/lib/cart";
+import { formatPrice } from "@/lib/format";
 
 /**
  * Campo de cupón del carrito: el código se revisa en el servidor y, si vale,
@@ -29,7 +30,7 @@ export default function CouponBox() {
       if (!res.ok || !json?.data?.code) {
         setError(json?.error ?? "No pudimos revisar el cupón. Probá de nuevo en un rato.");
       } else {
-        cart.applyCoupon({ code: json.data.code, percent: json.data.percent });
+        cart.applyCoupon({ code: json.data.code, percent: json.data.percent, minAmount: Number(json.data.min_amount) || 0 });
         setCode("");
       }
     } catch {
@@ -41,18 +42,27 @@ export default function CouponBox() {
 
   if (cart.coupon) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-ink px-4 py-3 text-[15px] text-ink">
-        <span className="min-w-0">
-          Cupón <span className="font-mono font-semibold">{cart.coupon.code}</span> · {cart.coupon.percent}% de
-          descuento
-        </span>
-        <button
-          type="button"
-          onClick={() => cart.removeCoupon()}
-          className="min-h-11 shrink-0 text-graphite underline underline-offset-[3px]"
-        >
-          Quitar
-        </button>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-ink px-4 py-3 text-[15px] text-ink">
+          <span className="min-w-0">
+            Cupón <span className="font-mono font-semibold">{cart.coupon.code}</span> · {cart.coupon.percent}% de
+            descuento
+          </span>
+          <button
+            type="button"
+            onClick={() => cart.removeCoupon()}
+            className="min-h-11 shrink-0 text-graphite underline underline-offset-[3px]"
+          >
+            Quitar
+          </button>
+        </div>
+        {cart.coupon.minAmount > 0 && (
+          <p role={cart.couponApplies ? undefined : "status"} className="text-[15px] text-graphite">
+            {cart.couponApplies
+              ? `Descuento aplicado: tu compra supera ${formatPrice(cart.coupon.minAmount)}.`
+              : `Vale en compras de más de ${formatPrice(cart.coupon.minAmount)}. Sumá productos para usarlo.`}
+          </p>
+        )}
       </div>
     );
   }

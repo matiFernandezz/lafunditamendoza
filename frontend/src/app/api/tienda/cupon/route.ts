@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 const MAX_CODE_LENGTH = 40;
 
 // Pública (sin sesión de admin): el carrito pregunta si un código vale para
-// mostrar el descuento. Solo devuelve el porcentaje y cuándo vence; al reservar,
+// mostrar el descuento. Solo devuelve el porcentaje, la compra mínima y cuándo vence; al reservar,
 // create_web_order lo vuelve a validar y es el que aplica el descuento.
 export async function POST(request: NextRequest) {
   const { code } = await readJsonBody(request);
@@ -18,5 +18,5 @@ export async function POST(request: NextRequest) {
   if (error) return jsonError(500, "No pudimos revisar el cupón. Probá de nuevo en un rato.");
   if (!data || !data.code) return jsonError(404, "Ese cupón no existe o ya venció.");
 
-  return jsonData({ code: data.code, percent: data.percent, expires_at: data.expires_at });
+  return jsonData({ code: data.code, percent: data.percent, expires_at: data.expires_at, min_amount: data.min_amount });
 }

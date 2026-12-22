@@ -72,7 +72,7 @@ export default function CartView() {
 
           <div className="flex flex-col gap-5 border-t border-ink pt-5">
             <CouponBox />
-            {cart.coupon && (
+            {cart.coupon && cart.couponApplies && (
               <div className="flex flex-col gap-1.5 text-[15px] text-ink">
                 <div className="flex justify-between gap-3">
                   <span className="text-graphite">Subtotal</span>

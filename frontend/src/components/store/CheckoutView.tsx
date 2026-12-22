@@ -42,13 +42,13 @@ export default function CheckoutView() {
           customer_name: name.trim(),
           customer_phone: phone.trim(),
           items: cart.items.map((i) => ({ variant_id: i.variantId, quantity: i.quantity })),
-          coupon_code: cart.coupon?.code ?? null,
+          coupon_code: cart.coupon && cart.couponApplies ? cart.coupon.code : null,
         }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.data?.public_token) {
-        // 410: el cupón venció mientras armaba la compra; se saca para que pueda reservar sin él.
-        if (res.status === 410) cart.removeCoupon();
+        // 410/422: el cupón venció o dejó de valer (compra mínima) mientras armaba la compra; se saca para que pueda reservar sin él.
+        if (res.status === 410 || res.status === 422) cart.removeCoupon();
         setError(json?.error ?? "No pudimos hacer la reserva. Probá de nuevo en un rato.");
         setSubmitting(false);
         return;
@@ -121,7 +121,7 @@ export default function CheckoutView() {
             />
           </div>
         ))}
-        {cart.coupon && (
+        {cart.coupon && cart.couponApplies && (
           <>
             <div className="flex justify-between gap-3 text-[15px] text-ink">
               <span className="text-graphite">Subtotal</span>

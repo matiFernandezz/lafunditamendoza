@@ -16,6 +16,7 @@
     "test:tienda": "node scripts/test-tienda.mjs",
     "test:combos": "node scripts/test-combos.mjs",
     "test:ofertas": "node scripts/test-ofertas.mjs",
+    "test:cupones": "node scripts/test-cupones.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui"
   },
