@@ -6,7 +6,7 @@ import { webOrderRpcError } from "@/lib/server/webOrders";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 // Topes para que un carrito no reserve medio depósito.
-const MAX_LINES = 20;
+const MAX_LINES = 200;
 const MAX_QUANTITY = 10;
 const MAX_NAME_LENGTH = 80;
 
